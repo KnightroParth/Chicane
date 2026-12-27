@@ -42,7 +42,7 @@ class GlassBackdropScope extends StatelessWidget {
 }
 
 /// Lightweight Apple-style Liquid Glass panel using the exact physical screen rect
-/// so convex bezel refraction aligns with each pill's real edges.
+/// so convex bezel refraction aligns with each pill's real edges even after resize.
 class GlassPanel extends StatefulWidget {
   const GlassPanel({
     super.key,
@@ -75,28 +75,31 @@ class _GlassPanelState extends State<GlassPanel> {
     if (LiquidGlassShader.isAvailable) {
       _shader = LiquidGlassShader.createInstance();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    _scheduleMeasure();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _dpr = MediaQuery.devicePixelRatioOf(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    _scheduleMeasure();
   }
 
   @override
   void didUpdateWidget(covariant GlassPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.borderRadius != widget.borderRadius) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    }
+    // Re-measure whenever content or dimensions can change (e.g. "CORE ..." -> "CORE 0.1.0").
+    _scheduleMeasure();
   }
 
   @override
   void dispose() {
     _shader?.dispose();
     super.dispose();
+  }
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
   void _measure() {
@@ -113,10 +116,10 @@ class _GlassPanelState extends State<GlassPanel> {
       size.width * _dpr,
       size.height * _dpr,
     );
-    if ((next.left - _panelRectPx.left).abs() > 1.0 ||
-        (next.top - _panelRectPx.top).abs() > 1.0 ||
-        (next.width - _panelRectPx.width).abs() > 1.0 ||
-        (next.height - _panelRectPx.height).abs() > 1.0) {
+    if ((next.left - _panelRectPx.left).abs() > 0.5 ||
+        (next.top - _panelRectPx.top).abs() > 0.5 ||
+        (next.width - _panelRectPx.width).abs() > 0.5 ||
+        (next.height - _panelRectPx.height).abs() > 0.5) {
       setState(() {
         _panelRectPx = next;
       });
@@ -128,7 +131,7 @@ class _GlassPanelState extends State<GlassPanel> {
     final radius = BorderRadius.circular(widget.borderRadius);
     final isDark = widget.isDark;
 
-    final borderColor = isDark
+    final fallbackBorderColor = isDark
         ? Colors.white.withValues(alpha: 0.22)
         : Colors.white.withValues(alpha: 0.72);
 
@@ -148,35 +151,46 @@ class _GlassPanelState extends State<GlassPanel> {
       filter = ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10);
     }
 
-    return RepaintBoundary(
-      child: DecoratedBox(
-        key: _boxKey,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.09),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _scheduleMeasure();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: RepaintBoundary(
+          child: DecoratedBox(
+            key: _boxKey,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.09),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: BackdropFilter.grouped(
-            filter: filter,
-            child: Container(
-              padding: widget.padding,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                color: shader != null
-                    ? Colors.transparent
-                    : (isDark
-                        ? ChicaneColors.asphalt.withValues(alpha: 0.42)
-                        : ChicaneColors.paper.withValues(alpha: 0.46)),
-                border: Border.all(color: borderColor, width: 0.65),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: BackdropFilter.grouped(
+                filter: filter,
+                child: Container(
+                  padding: widget.padding,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: shader != null
+                        ? Colors.transparent
+                        : (isDark
+                            ? ChicaneColors.asphalt.withValues(alpha: 0.42)
+                            : ChicaneColors.paper.withValues(alpha: 0.46)),
+                    // Only draw a fallback border when the optical rim shader is unavailable.
+                    border: shader != null
+                        ? null
+                        : Border.all(color: fallbackBorderColor, width: 0.65),
+                  ),
+                  child: widget.child,
+                ),
               ),
-              child: widget.child,
             ),
           ),
         ),
