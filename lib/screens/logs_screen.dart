@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/app_logger.dart';
+import '../src/rust/api/telemetry.dart';
 import '../theme/chicane_theme.dart';
 
 class LogsScreen extends StatefulWidget {
@@ -15,6 +16,35 @@ class LogsScreen extends StatefulWidget {
 
 class _LogsScreenState extends State<LogsScreen> {
   LogLevel? _filter;
+  TelemetryCheckReport? _telemetryReport;
+  bool _runningTelemetry = false;
+
+  Future<void> _runTelemetryCheck() async {
+    if (_runningTelemetry) return;
+    HapticFeedback.selectionClick();
+    setState(() => _runningTelemetry = true);
+    try {
+      final report = await runSyntheticTelemetryCheck();
+      AppLogger.instance.info(
+        'telemetry',
+        'Circle ${report.circleMeasuredDeg.toStringAsFixed(1)}/${report.circleExpectedDeg.toStringAsFixed(1)} deg, '
+            'dropout ${report.dropoutHoldDeg.toStringAsFixed(1)} deg, '
+            'bias ${report.straightBiasDeg.toStringAsFixed(2)} deg, '
+            'trk ${report.compressionRatio.toStringAsFixed(1)}x '
+            '(${report.passed ? "PASS" : "FAIL"})',
+      );
+      if (!mounted) return;
+      setState(() {
+        _telemetryReport = report;
+      });
+    } catch (err, stack) {
+      AppLogger.instance.error('telemetry', err, stack);
+    } finally {
+      if (mounted) {
+        setState(() => _runningTelemetry = false);
+      }
+    }
+  }
 
   Future<void> _share() async {
     HapticFeedback.selectionClick();
@@ -166,9 +196,57 @@ class _LogsScreenState extends State<LogsScreen> {
                       surface: surface,
                       onTap: () => setState(() => _filter = LogLevel.error),
                     ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: _runTelemetryCheck,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: surface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _telemetryReport == null
+                                ? border
+                                : (_telemetryReport!.passed ? ink : ChicaneColors.vermilion),
+                          ),
+                        ),
+                        child: Text(
+                          _runningTelemetry ? 'TEST...' : 'TEST CORE',
+                          style: ChicaneTheme.monoReadout(
+                            color: ink,
+                            size: 10.5,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
+              if (_telemetryReport != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: border),
+                    ),
+                    child: Text(
+                      'RUST CORE ${_telemetryReport!.passed ? "PASS" : "FAIL"}  |  '
+                      'Circle ${_telemetryReport!.circleMeasuredDeg.toStringAsFixed(1)}/${_telemetryReport!.circleExpectedDeg.toStringAsFixed(1)} deg  |  '
+                      'Dropout ${_telemetryReport!.dropoutHoldDeg.toStringAsFixed(1)} deg  |  '
+                      'Bias ${_telemetryReport!.straightBiasDeg.toStringAsFixed(2)} deg  |  '
+                      'TRK ${_telemetryReport!.compressionRatio.toStringAsFixed(1)}x',
+                      style: ChicaneTheme.monoReadout(
+                        color: _telemetryReport!.passed ? ink : ChicaneColors.vermilion,
+                        size: 10.5,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
               Expanded(
                 child: filtered.isEmpty
                     ? Center(

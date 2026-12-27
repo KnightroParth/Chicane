@@ -248,137 +248,139 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
             SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(ChicaneMetrics.edgePadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        GlassPanel(
-                          isDark: isDark,
-                          borderRadius: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                          child: Text(
-                            'CHICANE',
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 2.2,
+              child: GlassBackdropScope(
+                child: Padding(
+                  padding: const EdgeInsets.all(ChicaneMetrics.edgePadding),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          GlassPanel(
+                            isDark: isDark,
+                            borderRadius: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                            child: Text(
+                              'CHICANE',
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 2.2,
+                              ),
                             ),
                           ),
-                        ),
-                        const Spacer(),
-                        Semantics(
-                          button: true,
-                          label: 'Open diagnostic logs',
-                          child: GestureDetector(
-                            onTap: _openLogs,
-                            child: GlassPanel(
-                              isDark: isDark,
-                              borderRadius: 18,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          const Spacer(),
+                          Semantics(
+                            button: true,
+                            label: 'Open diagnostic logs',
+                            child: TactilePress(
+                              onTap: _openLogs,
+                              child: GlassPanel(
+                                isDark: isDark,
+                                borderRadius: 18,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      statusLabel,
+                                      style: ChicaneTheme.monoReadout(
+                                        color: _coreError != null ? ChicaneColors.vermilion : muted,
+                                        size: 11,
+                                        weight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Icon(Icons.article_outlined, color: ink, size: 16),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          // Isolated live GPS speed card (solid high contrast, never rebuilds map).
+                          RepaintBoundary(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: solidBg,
+                                borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                                border: Border.all(color: solidBorder, width: 1.2),
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Text(
-                                    statusLabel,
-                                    style: ChicaneTheme.monoReadout(
-                                      color: _coreError != null ? ChicaneColors.vermilion : muted,
-                                      size: 11,
-                                      weight: FontWeight.w600,
+                                  ValueListenableBuilder<int>(
+                                    valueListenable: _speedKmh,
+                                    builder: (_, kmh, _) {
+                                      return Text(
+                                        kmh.toString().padLeft(2, '0'),
+                                        style: ChicaneTheme.monoReadout(
+                                          color: ink,
+                                          size: 28,
+                                          weight: FontWeight.w700,
+                                          letterSpacing: 0.2,
+                                        ).copyWith(height: 1.0),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Text(
+                                      'KM/H',
+                                      style: ChicaneTheme.monoReadout(
+                                        color: muted,
+                                        size: 10,
+                                        weight: FontWeight.w600,
+                                      ).copyWith(height: 1.0),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Icon(Icons.article_outlined, color: ink, size: 16),
                                 ],
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Isolated live GPS speed card (solid high contrast, never rebuilds map).
-                        RepaintBoundary(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                            decoration: BoxDecoration(
-                              color: solidBg,
-                              borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
-                              border: Border.all(color: solidBorder, width: 1.2),
-                            ),
-                            child: Row(
+                          GlassPanel(
+                            isDark: isDark,
+                            borderRadius: 20,
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Column(
                               mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                ValueListenableBuilder<int>(
-                                  valueListenable: _speedKmh,
-                                  builder: (_, kmh, _) {
-                                    return Text(
-                                      kmh.toString().padLeft(2, '0'),
-                                      style: ChicaneTheme.monoReadout(
-                                        color: ink,
-                                        size: 28,
-                                        weight: FontWeight.w700,
-                                        letterSpacing: 0.2,
-                                      ).copyWith(height: 1.0),
-                                    );
-                                  },
+                                _CapsuleButton(
+                                  icon: isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
+                                  iconColor: ink,
+                                  tooltip: isDark ? 'Switch to daylight map' : 'Switch to dark map',
+                                  onTap: _handleThemeToggle,
                                 ),
-                                const SizedBox(width: 6),
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 3),
-                                  child: Text(
-                                    'KM/H',
-                                    style: ChicaneTheme.monoReadout(
-                                      color: muted,
-                                      size: 10,
-                                      weight: FontWeight.w600,
-                                    ).copyWith(height: 1.0),
-                                  ),
+                                Container(
+                                  width: 28,
+                                  height: 0.6,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : Colors.black.withValues(alpha: 0.12),
+                                ),
+                                _CapsuleButton(
+                                  icon: Icons.my_location_outlined,
+                                  iconColor: ink,
+                                  tooltip: 'Center on current location',
+                                  onTap: _recenter,
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                        GlassPanel(
-                          isDark: isDark,
-                          borderRadius: 20,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _CapsuleButton(
-                                icon: isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
-                                iconColor: ink,
-                                tooltip: isDark ? 'Switch to daylight map' : 'Switch to dark map',
-                                onTap: _handleThemeToggle,
-                              ),
-                              Container(
-                                width: 28,
-                                height: 0.6,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.16)
-                                    : Colors.black.withValues(alpha: 0.12),
-                              ),
-                              _CapsuleButton(
-                                icon: Icons.my_location_outlined,
-                                iconColor: ink,
-                                tooltip: 'Center on current location',
-                                onTap: _recenter,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -407,7 +409,7 @@ class _CapsuleButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: tooltip,
-      child: InkWell(
+      child: TactilePress(
         onTap: onTap,
         child: SizedBox(
           width: ChicaneMetrics.gloveTarget,

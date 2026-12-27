@@ -25,22 +25,15 @@ Rules and decisions: see [AGENTS.md](AGENTS.md) and [DECISIONS.md](DECISIONS.md)
 
 ## Milestones
 
-### M0: Foundation, Map Restyle, Glass Test, and CI APK (Current)
-- Updated `AGENTS.md`, `DECISIONS.md`, `PLAN.md`, `README.md`, and `.gitignore`.
-- Reproducible `scripts/build_map_styles.mjs` restyling OpenFreeMap Liberty (111 layers) into `chicane_dark.json` (`Asphalt`) and `chicane_daylight.json` (`Paper`) with AWS Terrarium hillshading, 3D buildings, emphasized curvy roads, and required attribution.
-- Dark and daylight rendered map previews for owner review.
-- Glass UI prototype with live phone toggle (`Live Blur` via `BackdropFilter` vs `Frosted` multi-layer fallback) while keeping speed, hazard, and SOS test chip solid/high-contrast.
-- In-app Log Screen capturing Flutter errors, uncaught async errors, and bridge logs with a native Android share button.
-- Single Rust FFI function (`core_status`) called from Flutter with unit test.
-- GitHub Actions: `android-apk.yml` (persistent signing via GitHub Secrets + debug fallback warning, Android-only APK build) and `bootstrap-scaffold.yml` (one-time generator to capture `android/` and `rust_builder/` into the repo).
-- `.devcontainer/devcontainer.json` for GitHub Codespaces.
-- **Gate:** Passing CI build + preview review + owner approval on real phone glass blur test.
+### M0: Foundation, Map Restyle, Glass Test, and CI APK (Completed & Phone Verified)
+- Passed CI, real-phone Rust FFI check, real GPS speed, restyled Liberty dark/daylight maps, and Liquid Glass shader with `uv.y` fix, `BackdropGroup` batching, and 120Hz display mode.
 
-### M1: Rust Telemetry Core
-- Sensor fusion engine (gyro + GPS speed lean angle, calibration matrix, straight-line drift decay).
-- Synthetic ride generator and `cargo test` suite in CI proving steady-corner lean accuracy.
-- Compact binary track encoder (`.trk`) and local durable SQLite queue (WAL mode) for unsent rides and events.
-- Real-world parking-lot and ghat validation pass.
+### M1: Rust Telemetry Core (In Progress)
+- Sensor fusion engine (gyro + Kalman GPS speed centripetal lean anchor, upright calibration, straight-line drift decay).
+- Synthetic ride generator and `cargo test` suite in CI proving steady-corner lean accuracy, GPS dropout hold, bias decay, and chicane peaks.
+- Compact binary track encoder (`.trk`) with zigzag delta varint compression.
+- `TEST CORE` diagnostic runner tucked inside Logs screen.
+- Real-world parking-lot and ghat validation pass (next step after M1 CI passes).
 
 ### M2: Ride Recording and Post-Ride Log
 - Android foreground location + IMU recording service with battery discipline.

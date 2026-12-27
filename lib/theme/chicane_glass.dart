@@ -28,6 +28,19 @@ class LiquidGlassShader {
   }
 }
 
+/// Shared backdrop group key wrapper so non-overlapping glass panels capture the
+/// live map texture once per frame instead of once per panel.
+class GlassBackdropScope extends StatelessWidget {
+  const GlassBackdropScope({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return BackdropGroup(child: child);
+  }
+}
+
 /// Lightweight Apple-style Liquid Glass panel using the exact physical screen rect
 /// so convex bezel refraction aligns with each pill's real edges.
 class GlassPanel extends StatefulWidget {
@@ -37,7 +50,7 @@ class GlassPanel extends StatefulWidget {
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     this.borderRadius = ChicaneMetrics.panelRadius,
-    this.refraction = 8.0,
+    this.refraction = 7.5,
   });
 
   final bool isDark;
@@ -122,7 +135,6 @@ class _GlassPanelState extends State<GlassPanel> {
     final ui.ImageFilter filter;
     final shader = _shader;
     if (shader != null && LiquidGlassShader.isAvailable) {
-      // Indices 0 and 1 (vec2 u_size) are auto-populated by Impeller.
       shader.setFloat(2, _panelRectPx.left);
       shader.setFloat(3, _panelRectPx.top);
       shader.setFloat(4, _panelRectPx.width);
@@ -143,7 +155,7 @@ class _GlassPanelState extends State<GlassPanel> {
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.10),
+              color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.09),
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
@@ -151,7 +163,7 @@ class _GlassPanelState extends State<GlassPanel> {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
+          child: BackdropFilter.grouped(
             filter: filter,
             child: Container(
               padding: widget.padding,
@@ -168,6 +180,44 @@ class _GlassPanelState extends State<GlassPanel> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Crisp, damped tactile press feedback (subtle scale-down like iOS controls).
+class TactilePress extends StatefulWidget {
+  const TactilePress({
+    super.key,
+    required this.onTap,
+    required this.child,
+  });
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<TactilePress> createState() => _TactilePressState();
+}
+
+class _TactilePressState extends State<TactilePress> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.94 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 80 : 180),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
       ),
     );
   }
