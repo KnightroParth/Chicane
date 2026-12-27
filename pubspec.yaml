@@ -1,0 +1,26 @@
+name: chicane
+description: Android motorcycle app with telemetry, curvy routing, Road Memory, and Glance widgets.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.7.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: ^2.13.0
+  maplibre_gl: ^0.28.1
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/map_styles/chicane_dark.json
+    - assets/map_styles/chicane_daylight.json

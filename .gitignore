@@ -1,0 +1,54 @@
+# Secrets, signing, and local machine files (never commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+android/key.properties
+key.properties
+.env
+.env.*
+!.env.example
+secrets/
+google-services.json
+
+# Personal documents (never commit)
+*resume*
+*Resume*
+*RESUME*
+*cv*
+*CV*
+*.pdf
+*.docx
+*.tex
+
+# Flutter & Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+
+# Rust
+rust/target/
+**/target/
+Cargo.lock
+
+# Android & Gradle
+android/.gradle/
+android/local.properties
+android/captures/
+android/**/build/
+*.apk
+*.aab
+*.ap_
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
