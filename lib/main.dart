@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'screens/map_screen.dart';
 import 'services/app_logger.dart';
+import 'services/ride_store.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme/chicane_glass.dart';
 import 'theme/chicane_theme.dart';
@@ -44,6 +45,8 @@ Future<void> main() async {
       } catch (err, stack) {
         AppLogger.instance.error('rust', err, stack);
       }
+
+      await RideStore.instance.init();
 
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.portraitUp,

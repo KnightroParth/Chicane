@@ -28,18 +28,16 @@ Rules and decisions: see [AGENTS.md](AGENTS.md) and [DECISIONS.md](DECISIONS.md)
 ### M0: Foundation, Map Restyle, Glass Test, and CI APK (Completed & Phone Verified)
 - Passed CI, real-phone Rust FFI check, real GPS speed, restyled Liberty dark/daylight maps, and Liquid Glass shader with `uv.y` fix, `BackdropGroup` batching, and 120Hz display mode.
 
-### M1: Rust Telemetry Core (In Progress)
-- Sensor fusion engine (gyro + Kalman GPS speed centripetal lean anchor, upright calibration, straight-line drift decay).
-- Synthetic ride generator and `cargo test` suite in CI proving steady-corner lean accuracy, GPS dropout hold, bias decay, and chicane peaks.
-- Compact binary track encoder (`.trk`) with zigzag delta varint compression.
-- `TEST CORE` diagnostic runner tucked inside Logs screen.
-- Real-world parking-lot and ghat validation pass (next step after M1 CI passes).
+### M1: Rust Telemetry Core (Completed & Phone Verified)
+- Passed CI `cargo test` and real-phone `TEST CORE` run: Circle `32.2/32.2 deg`, dropout hold `32.2 deg`, straight bias `0.00 deg`, `.trk` compression `4.0x`.
 
-### M2: Ride Recording and Post-Ride Log
-- Android foreground location + IMU recording service with battery discipline.
-- Minimal active-ride HUD (solid high-contrast speed readout, vermilion `#E8452C` recording state, one-tap hazard mark).
-- Ride history list, route replay on map, corner stats and elevation profile.
-- First measured benchmark pass (APK size, RAM, cold launch, battery/hr).
+### M2: Ride Recording and Post-Ride Log (In Progress)
+- Rust `ActiveRide` recorder (Haversine distance, altitude climb hysteresis, corner detector, top 5 corners, `.trk` encode/decode) with unit tests.
+- Native Kotlin 50 Hz IMU `EventChannel` (`dev.chicane.chicane/imu`) with zero extra plugin bloat.
+- Android foreground GPS notification (`FOREGROUND_SERVICE_LOCATION`, wake lock) during active rides.
+- Minimal active-ride HUD (solid high-contrast speed, elapsed, distance, live L/R lean, vermilion `#E8452C` REC button, one-tap hazard strip queued locally for M4).
+- Durable atomic local storage (`rides_index.json` + binary `.trk` files), Ride History list, Ride Detail map replay + elevation/lean chart + top corners + GPX share.
+- Next after M2 CI passes: real ride check and first benchmark pass (APK size, RAM, cold launch, battery/hr).
 
 ### M3: Curvy Route Planning
 - `RoutingProvider` abstraction backed by Valhalla (`motorcycle` costing).

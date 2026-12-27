@@ -5,11 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../models/ride_record.dart';
 import '../services/app_logger.dart';
+import '../services/ride_recorder_service.dart';
 import '../src/rust/api/health.dart';
 import '../theme/chicane_glass.dart';
 import '../theme/chicane_theme.dart';
 import 'logs_screen.dart';
+import 'ride_detail_screen.dart';
+import 'rides_screen.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -29,7 +33,6 @@ class _MapScreenState extends State<MapScreen> {
   static const String _darkStyleAsset = 'assets/map_styles/chicane_dark.json';
   static const String _dayStyleAsset = 'assets/map_styles/chicane_daylight.json';
 
-  // Fallback view only when location permission is denied or before first GPS fix.
   static const CameraPosition _fallbackCamera = CameraPosition(
     target: LatLng(18.4455, 73.4282),
     zoom: 11.4,
@@ -37,13 +40,23 @@ class _MapScreenState extends State<MapScreen> {
     bearing: 0.0,
   );
 
+  static const List<String> _hazardKinds = [
+    'Pothole',
+    'Gravel',
+    'Water',
+    'Oil',
+    'Bump',
+  ];
+
   MapLibreMapController? _mapController;
   StreamSubscription<Position>? _positionSub;
   final ValueNotifier<int> _speedKmh = ValueNotifier<int>(0);
+  final RideRecorderService _recorder = RideRecorderService.instance;
 
   LatLng? _lastLocation;
   bool _locationGranted = false;
   bool _centeredOnce = false;
+  bool _showHazardStrip = false;
   CoreStatus? _coreStatus;
   String? _coreError;
 
@@ -81,7 +94,7 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  Future<void> _initLocation() async {
+  Future<void> _initLocation({bool forRecording = false}) async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -105,7 +118,6 @@ class _MapScreenState extends State<MapScreen> {
       });
       AppLogger.instance.info('gps', 'Location permission granted');
 
-      // Jump straight to cached fix for instant lock while live GPS warms up.
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null) {
         _onPositionUpdate(lastKnown);
@@ -113,9 +125,8 @@ class _MapScreenState extends State<MapScreen> {
 
       _positionSub?.cancel();
       _positionSub = Geolocator.getPositionStream(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.bestForNavigation,
-          distanceFilter: 0,
+        locationSettings: _recorder.buildForegroundLocationSettings(
+          recording: forRecording,
         ),
       ).listen(
         _onPositionUpdate,
@@ -131,8 +142,8 @@ class _MapScreenState extends State<MapScreen> {
   void _onPositionUpdate(Position pos) {
     final target = LatLng(pos.latitude, pos.longitude);
     _lastLocation = target;
+    _recorder.onGpsPosition(pos);
 
-    // Convert m/s to km/h and clamp GPS idle jitter below 2 km/h to 0.
     final rawKmh = pos.speed.isFinite && pos.speed > 0 ? pos.speed * 3.6 : 0.0;
     final kmh = rawKmh < 2.0 ? 0 : rawKmh.round();
     if (_speedKmh.value != kmh) {
@@ -173,7 +184,7 @@ class _MapScreenState extends State<MapScreen> {
   Future<void> _recenter() async {
     HapticFeedback.selectionClick();
     if (!_locationGranted) {
-      await _initLocation();
+      await _initLocation(forRecording: _recorder.isRecording.value);
     }
     final target = _lastLocation;
     if (target != null) {
@@ -194,6 +205,128 @@ class _MapScreenState extends State<MapScreen> {
     final nextDark = !widget.isDark;
     widget.onToggleTheme();
     await _mapController?.setStyle(nextDark ? _darkStyleAsset : _dayStyleAsset);
+  }
+
+  Future<void> _handleRecordButton() async {
+    HapticFeedback.mediumImpact();
+    if (!_recorder.isRecording.value) {
+      await _initLocation(forRecording: true);
+      await _recorder.start();
+      return;
+    }
+    await _showStopSheet();
+  }
+
+  Future<void> _showStopSheet() async {
+    final isDark = widget.isDark;
+    final bg = isDark ? ChicaneColors.slate : ChicaneColors.paper;
+    final ink = isDark ? ChicaneColors.bone : ChicaneColors.carbon;
+    final muted = isDark ? ChicaneColors.mutedDark : ChicaneColors.mutedLight;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'END RIDE?',
+                style: ChicaneTheme.monoReadout(color: muted, size: 11, letterSpacing: 1.4),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: ChicaneMetrics.gloveTarget,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop('save'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ink,
+                    foregroundColor: bg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                    ),
+                  ),
+                  child: Text(
+                    'SAVE RIDE',
+                    style: ChicaneTheme.monoReadout(color: bg, size: 13, weight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: ChicaneMetrics.gloveTarget,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop('keep'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: ink,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                    ),
+                  ),
+                  child: Text(
+                    'KEEP RECORDING',
+                    style: ChicaneTheme.monoReadout(color: ink, size: 12.5, weight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop('discard'),
+                child: Text(
+                  'DISCARD',
+                  style: ChicaneTheme.monoReadout(color: ChicaneColors.vermilion, size: 11.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (action == 'save') {
+      setState(() => _showHazardStrip = false);
+      final saved = await _recorder.stopAndSave();
+      await _initLocation(forRecording: false);
+      if (saved != null && mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => RideDetailScreen(ride: saved, isDark: widget.isDark),
+          ),
+        );
+      }
+    } else if (action == 'discard') {
+      setState(() => _showHazardStrip = false);
+      await _recorder.discard();
+      await _initLocation(forRecording: false);
+    }
+  }
+
+  void _markHazard(String kind) {
+    HapticFeedback.heavyImpact();
+    final ok = _recorder.markHazard(kind);
+    setState(() => _showHazardStrip = false);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(milliseconds: 1400),
+        content: Text(ok ? 'Marked $kind.' : 'Waiting for GPS fix.'),
+      ),
+    );
+  }
+
+  void _openRides() {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RidesScreen(isDark: widget.isDark),
+      ),
+    );
   }
 
   void _openLogs() {
@@ -254,6 +387,7 @@ class _MapScreenState extends State<MapScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Top row: strictly 2 compact Liquid Glass pills.
                       Row(
                         children: [
                           GlassPanel(
@@ -271,111 +405,337 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                           ),
                           const Spacer(),
-                          Semantics(
-                            button: true,
-                            label: 'Open diagnostic logs',
-                            child: TactilePress(
-                              onTap: _openLogs,
-                              child: GlassPanel(
-                                isDark: isDark,
-                                borderRadius: 18,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      statusLabel,
-                                      style: ChicaneTheme.monoReadout(
-                                        color: _coreError != null ? ChicaneColors.vermilion : muted,
-                                        size: 11,
-                                        weight: FontWeight.w600,
-                                      ),
+                          GlassPanel(
+                            isDark: isDark,
+                            borderRadius: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TactilePress(
+                                  onTap: _openRides,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.route_outlined, color: ink, size: 16),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          'RIDES',
+                                          style: ChicaneTheme.monoReadout(color: ink, size: 10.5),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 8),
-                                    Icon(Icons.article_outlined, color: ink, size: 16),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                                Container(
+                                  width: 0.6,
+                                  height: 16,
+                                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : Colors.black.withValues(alpha: 0.12),
+                                ),
+                                TactilePress(
+                                  onTap: _openLogs,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          statusLabel,
+                                          style: ChicaneTheme.monoReadout(
+                                            color: _coreError != null ? ChicaneColors.vermilion : muted,
+                                            size: 10.5,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Icon(Icons.article_outlined, color: ink, size: 16),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                       const Spacer(),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Isolated live GPS speed card (solid high contrast, never rebuilds map).
-                          RepaintBoundary(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                              decoration: BoxDecoration(
-                                color: solidBg,
-                                borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
-                                border: Border.all(color: solidBorder, width: 1.2),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  ValueListenableBuilder<int>(
-                                    valueListenable: _speedKmh,
-                                    builder: (_, kmh, _) {
-                                      return Text(
-                                        kmh.toString().padLeft(2, '0'),
+                      // Quick one-tap hazard bar (solid high contrast, only visible when toggled).
+                      if (_showHazardStrip)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: _hazardKinds.map((kind) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: TactilePress(
+                                    onTap: () => _markHazard(kind),
+                                    child: Container(
+                                      height: 48,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: solidBg,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: ChicaneColors.vermilion,
+                                          width: 1.4,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        kind.toUpperCase(),
                                         style: ChicaneTheme.monoReadout(
                                           color: ink,
-                                          size: 28,
+                                          size: 11.5,
                                           weight: FontWeight.w700,
-                                          letterSpacing: 0.2,
-                                        ).copyWith(height: 1.0),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 3),
-                                    child: Text(
-                                      'KM/H',
-                                      style: ChicaneTheme.monoReadout(
-                                        color: muted,
-                                        size: 10,
-                                        weight: FontWeight.w600,
-                                      ).copyWith(height: 1.0),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                );
+                              }).toList(),
                             ),
                           ),
-                          GlassPanel(
-                            isDark: isDark,
-                            borderRadius: 20,
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _CapsuleButton(
-                                  icon: isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
-                                  iconColor: ink,
-                                  tooltip: isDark ? 'Switch to daylight map' : 'Switch to dark map',
-                                  onTap: _handleThemeToggle,
-                                ),
-                                Container(
-                                  width: 28,
-                                  height: 0.6,
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.16)
-                                      : Colors.black.withValues(alpha: 0.12),
-                                ),
-                                _CapsuleButton(
-                                  icon: Icons.my_location_outlined,
-                                  iconColor: ink,
-                                  tooltip: 'Center on current location',
-                                  onTap: _recenter,
-                                ),
-                              ],
+                        ),
+                      // Bottom dock: solid high-contrast speed/ride card + glove controls.
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          RepaintBoundary(
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: _recorder.isRecording,
+                              builder: (_, recording, _) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                                  decoration: BoxDecoration(
+                                    color: solidBg,
+                                    borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                                    border: Border.all(
+                                      color: recording ? ChicaneColors.vermilion : solidBorder,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (recording) ...[
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: const BoxDecoration(
+                                                color: ChicaneColors.vermilion,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            ValueListenableBuilder<double>(
+                                              valueListenable: _recorder.elapsedS,
+                                              builder: (_, secs, _) => Text(
+                                                formatDurationShort(secs),
+                                                style: ChicaneTheme.monoReadout(color: ink, size: 11),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            ValueListenableBuilder<double>(
+                                              valueListenable: _recorder.distanceKm,
+                                              builder: (_, km, _) => Text(
+                                                '${km.toStringAsFixed(1)} km',
+                                                style: ChicaneTheme.monoReadout(color: muted, size: 11),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                      ],
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          ValueListenableBuilder<int>(
+                                            valueListenable: _speedKmh,
+                                            builder: (_, kmh, _) {
+                                              return Text(
+                                                kmh.toString().padLeft(2, '0'),
+                                                style: ChicaneTheme.monoReadout(
+                                                  color: ink,
+                                                  size: 28,
+                                                  weight: FontWeight.w700,
+                                                  letterSpacing: 0.2,
+                                                ).copyWith(height: 1.0),
+                                              );
+                                            },
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Padding(
+                                            padding: const EdgeInsets.only(bottom: 3),
+                                            child: Text(
+                                              'KM/H',
+                                              style: ChicaneTheme.monoReadout(
+                                                color: muted,
+                                                size: 10,
+                                                weight: FontWeight.w600,
+                                              ).copyWith(height: 1.0),
+                                            ),
+                                          ),
+                                          if (recording) ...[
+                                            const SizedBox(width: 12),
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 2),
+                                              child: ValueListenableBuilder<int>(
+                                                valueListenable: _recorder.leanDeg,
+                                                builder: (_, deg, _) {
+                                                  final side = deg == 0
+                                                      ? ''
+                                                      : (deg > 0 ? 'R ' : 'L ');
+                                                  return Text(
+                                                    '$side${deg.abs()}°',
+                                                    style: ChicaneTheme.monoReadout(
+                                                      color: ink,
+                                                      size: 14,
+                                                      weight: FontWeight.w700,
+                                                    ).copyWith(height: 1.0),
+                                                  );
+                                                },
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
+                          ),
+                          const Spacer(),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              GlassPanel(
+                                isDark: isDark,
+                                borderRadius: 20,
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _CapsuleButton(
+                                      icon: isDark
+                                          ? Icons.wb_sunny_outlined
+                                          : Icons.dark_mode_outlined,
+                                      iconColor: ink,
+                                      tooltip: isDark
+                                          ? 'Switch to daylight map'
+                                          : 'Switch to dark map',
+                                      onTap: _handleThemeToggle,
+                                    ),
+                                    Container(
+                                      width: 28,
+                                      height: 0.6,
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.16)
+                                          : Colors.black.withValues(alpha: 0.12),
+                                    ),
+                                    _CapsuleButton(
+                                      icon: Icons.my_location_outlined,
+                                      iconColor: ink,
+                                      tooltip: 'Center on current location',
+                                      onTap: _recenter,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              ValueListenableBuilder<bool>(
+                                valueListenable: _recorder.isRecording,
+                                builder: (_, recording, _) {
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (recording) ...[
+                                        Semantics(
+                                          button: true,
+                                          label: 'Mark road hazard',
+                                          child: TactilePress(
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(() => _showHazardStrip = !_showHazardStrip);
+                                            },
+                                            child: Container(
+                                              width: ChicaneMetrics.gloveTarget,
+                                              height: ChicaneMetrics.gloveTarget,
+                                              decoration: BoxDecoration(
+                                                color: solidBg,
+                                                borderRadius: BorderRadius.circular(16),
+                                                border: Border.all(
+                                                  color: ChicaneColors.vermilion,
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                              child: const Icon(
+                                                Icons.warning_amber_rounded,
+                                                color: ChicaneColors.vermilion,
+                                                size: 24,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                      ],
+                                      Semantics(
+                                        button: true,
+                                        label: recording ? 'Stop recording ride' : 'Start recording ride',
+                                        child: TactilePress(
+                                          onTap: _handleRecordButton,
+                                          child: Container(
+                                            width: ChicaneMetrics.gloveTarget,
+                                            height: ChicaneMetrics.gloveTarget,
+                                            decoration: BoxDecoration(
+                                              color: recording ? ChicaneColors.vermilion : solidBg,
+                                              borderRadius: BorderRadius.circular(16),
+                                              border: Border.all(
+                                                color: recording
+                                                    ? ChicaneColors.vermilion
+                                                    : solidBorder,
+                                                width: 1.4,
+                                              ),
+                                            ),
+                                            child: Center(
+                                              child: recording
+                                                  ? Container(
+                                                      width: 18,
+                                                      height: 18,
+                                                      decoration: BoxDecoration(
+                                                        color: ChicaneColors.bone,
+                                                        borderRadius: BorderRadius.circular(4),
+                                                      ),
+                                                    )
+                                                  : Container(
+                                                      width: 18,
+                                                      height: 18,
+                                                      decoration: const BoxDecoration(
+                                                        color: ChicaneColors.vermilion,
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ],
                       ),
