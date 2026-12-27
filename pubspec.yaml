@@ -28,3 +28,5 @@ flutter:
   assets:
     - assets/map_styles/chicane_dark.json
     - assets/map_styles/chicane_daylight.json
+  shaders:
+    - shaders/liquid_glass.frag

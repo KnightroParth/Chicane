@@ -32,15 +32,18 @@ This document records locked technical choices, free-service constraints, and de
 
 ---
 
-## ADR-003: Glass UI Theme and Android Platform-View Blur Risk
+## ADR-003: Liquid Glass Shader and MapLibre Performance
 
-- **Goal:** Translucent layered panels, thin light edges, soft ambient depth, and fluid motion for map chrome and secondary controls.
-- **Hard constraint:** Speed readouts, hazard alerts, and SOS controls always stay **solid and high contrast** so they remain readable in glare and peripheral vision.
-- **Known Android risk:** Flutter's `BackdropFilter` often cannot blur an underlying MapLibre native platform view (`SurfaceView`) or triggers expensive GPU readbacks that drop frames.
-- **Prototype-first plan (M0):** `MapScreen` includes a live switch between:
-  1. `Live Blur`: real `BackdropFilter(ImageFilter.blur(...))` over MapLibre.
-  2. `Frosted`: convincing multi-layer alternative combining a translucent tinted gradient, thin specular top/edge highlight, subtle noise/sheen wash, and soft drop shadow with zero GPU readback cost.
-- Owner tests both modes directly on a physical Android phone. If `Live Blur` fails to blur the map or drops frames, `Frosted` becomes the locked default across the app.
+- **Goal:** Optical Apple-like Liquid Glass where map roads and labels visibly bend and refract around curved glass edges, with crisp specular rim highlights and subtle chromatic dispersion near the bezel.
+- **Hard constraint:** Speed readouts, hazard alerts, and SOS controls always stay **solid and high contrast**.
+- **Implementation:** Custom GLSL fragment shader (`shaders/liquid_glass.frag`) using an SDF rounded-box normal, convex edge refraction, manual bilinear sampling (prevents jagged stair-stepping on Impeller OpenGL ES), lightweight 5-tap softening, Fresnel specular edge lighting, and exact panel physical-pixel coordinates (`localToGlobal * dpr`).
+- **Frost removed:** Owner confirmed after real-phone M0 testing that flat frosted panels do not give real optical bending; `GlassPanel` uses the refraction shader directly (with a plain blur only if `ImageFilter.isShaderFilterSupported` is false).
+- **Performance fixes applied from M0 real-phone logs:**
+  1. Switched MapLibre to `AndroidMapView(surface: AndroidMapSurface.textureView)` so Impeller composites the map as a GPU texture alongside `ImageFilter.shader` with zero SurfaceView sync stalls.
+  2. Disabled `trackCameraPosition: true` to stop per-frame platform-channel traffic from delaying touch panning.
+  3. Replaced `key: ValueKey(isDark)` with `controller.setStyle(...)` so dark/daylight swaps never destroy and rebuild the native map view.
+  4. Consolidated map chrome into 3 `RepaintBoundary`-isolated glass surfaces instead of 6 separate backdrop filters.
+- **Attribution placement:** Hidden from the main riding map (`attributionEnabled: false`) and stored cleanly inside `Diagnostic Logs -> About & Data Licenses` to keep the map uncluttered while honoring OSM/OpenFreeMap/AWS licenses.
 
 ---
 

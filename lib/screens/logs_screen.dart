@@ -39,6 +39,50 @@ class _LogsScreenState extends State<LogsScreen> {
     );
   }
 
+  void _showMapCredits() {
+    final isDark = widget.isDark;
+    final ink = isDark ? ChicaneColors.bone : ChicaneColors.carbon;
+    final muted = isDark ? ChicaneColors.mutedDark : ChicaneColors.mutedLight;
+
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(
+            'Map & Data Licenses',
+            style: TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Vector tiles and Liberty base style by OpenFreeMap (OpenMapTiles schema).',
+                style: TextStyle(color: ink, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Map data copyright OpenStreetMap contributors (ODbL).',
+                style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Elevation hillshading from AWS Open Data Terrain Tiles (Terrarium format, Tilezen and contributors).',
+                style: TextStyle(color: muted, fontSize: 12, height: 1.4),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text('CLOSE', style: ChicaneTheme.monoReadout(color: ink)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
@@ -198,29 +242,43 @@ class _LogsScreenState extends State<LogsScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            height: ChicaneMetrics.gloveTarget,
-            child: ElevatedButton.icon(
-              onPressed: _share,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: ink,
-                foregroundColor: bg,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                height: ChicaneMetrics.gloveTarget,
+                child: ElevatedButton.icon(
+                  onPressed: _share,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ink,
+                    foregroundColor: bg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                    ),
+                  ),
+                  icon: const Icon(Icons.ios_share_outlined, size: 18),
+                  label: Text(
+                    'SHARE LOGS',
+                    style: ChicaneTheme.monoReadout(
+                      color: bg,
+                      size: 13,
+                      weight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
                 ),
               ),
-              icon: const Icon(Icons.ios_share_outlined, size: 18),
-              label: Text(
-                'SHARE LOGS',
-                style: ChicaneTheme.monoReadout(
-                  color: bg,
-                  size: 13,
-                  weight: FontWeight.w700,
-                  letterSpacing: 1.2,
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: _showMapCredits,
+                child: Text(
+                  'About & Data Licenses',
+                  style: TextStyle(color: muted, fontSize: 11.5),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),

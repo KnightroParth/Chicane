@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'screens/map_screen.dart';
 import 'services/app_logger.dart';
 import 'src/rust/frb_generated.dart';
+import 'theme/chicane_glass.dart';
 import 'theme/chicane_theme.dart';
 
 Future<void> main() async {
@@ -28,6 +29,14 @@ Future<void> main() async {
         AppLogger.instance.error('platform', error, stack);
         return true;
       };
+
+      await LiquidGlassShader.warmUp();
+      AppLogger.instance.info(
+        'glass',
+        LiquidGlassShader.isAvailable
+            ? 'Liquid Glass GLSL shader active (Impeller)'
+            : 'Liquid Glass shader unavailable, using blur fallback',
+      );
 
       try {
         await RustLib.init();

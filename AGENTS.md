@@ -28,7 +28,7 @@ Every contributor and AI agent working inside this repository must follow these 
 - Emphasize curvy secondary/tertiary/mountain roads so passes stand out clearly.
 - 3D buildings (`fill-extrusion`) are included where useful at close zoom levels without burying roads.
 - Do **not** depend on 3D terrain mesh until MapLibre Native ships it in a stable release.
-- Always show required map attribution (OpenFreeMap / OpenMapTiles / OpenStreetMap and AWS Open Data / Tilezen).
+- Always keep required map attribution accessible inside the app (tucked under `Diagnostic Logs -> About & Data Licenses` so the riding map stays completely clean).
 - No paid or trial-only map, tile, or routing services.
 - Never bulk download tiles from the public OpenFreeMap server.
 - Show rendered dark and daylight previews before marking map work done.
@@ -56,8 +56,9 @@ Every contributor and AI agent working inside this repository must follow these 
   - Carbon ink (daylight mode): `#111315`
   - Muted ink: `#8A8F98`
   - Vermilion accent: `#E8452C` (reserved strictly for redline, hazards, active recording, and SOS)
-- **Glass UI theme:** translucent layered panels, thin light edges, soft depth, fluid motion.
-  - Because `BackdropFilter` may fail to blur MapLibre's platform view on Android or drop frames, Milestone 0 ships a live phone toggle between `Live Blur` (`BackdropFilter`) and a convincing `Frosted` multi-layer fallback so we prove which works smoothly on real hardware.
+- **Liquid Glass UI theme:** optical Apple-like glass driven by our custom GLSL SDF refraction shader (`shaders/liquid_glass.frag`) on Impeller using `ImageFilter.shader` + `BackdropFilter` over MapLibre `TextureView` so roads and labels bend around the curved rim.
+  - Keep glass panel count low (3 grouped surfaces on the map screen) and isolate each panel inside `RepaintBoundary`.
+  - Do not recreate `MapLibreMap` on theme toggle (use `controller.setStyle(...)`) and keep `trackCameraPosition: false` on static/pan views to avoid per-frame touch lag.
   - **Speed, hazards, and SOS always stay solid and high contrast.**
 - Use strict tabular numerals (`FontFeature.tabularFigures()`) for all live numbers.
 - Glove-sized controls: minimum 56dp interactive targets on primary map and ride actions.
