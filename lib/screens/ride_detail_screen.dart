@@ -44,6 +44,10 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
   Future<void> _loadPoints() async {
     try {
       final pts = await RideStore.instance.loadDecodedPoints(widget.ride);
+      AppLogger.instance.info(
+        'ride',
+        'Loaded ${pts.length} track points and ${widget.ride.hazards.length} hazards for replay',
+      );
       if (!mounted) return;
       setState(() {
         _points = pts;
@@ -59,86 +63,100 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
 
   Future<void> _tryDrawOverlay() async {
     final c = _controller;
-    if (c == null || !_styleReady || _drewOverlay || _points.isEmpty) return;
+    if (c == null || !_styleReady || _drewOverlay) return;
+    if (_points.isEmpty && widget.ride.hazards.isEmpty) return;
     _drewOverlay = true;
 
-    final coords = _points.map((p) => LatLng(p.lat, p.lon)).toList();
-    if (coords.length >= 2) {
-      await c.addLine(
-        LineOptions(
-          geometry: coords,
-          lineColor: widget.isDark ? '#F2F0EB' : '#111315',
-          lineWidth: 4.0,
-          lineOpacity: 0.92,
-        ),
-      );
-    }
+    try {
+      final coords = <LatLng>[];
+      if (_points.isNotEmpty) {
+        coords.addAll(_points.map((p) => LatLng(p.lat, p.lon)));
+        if (coords.length >= 2) {
+          await c.addLine(
+            LineOptions(
+              geometry: coords,
+              lineColor: widget.isDark ? '#F2F0EB' : '#111315',
+              lineWidth: 4.0,
+              lineOpacity: 0.92,
+            ),
+          );
+        }
 
-    // Start & end markers.
-    await c.addCircle(
-      CircleOptions(
-        geometry: coords.first,
-        circleRadius: 6.0,
-        circleColor: widget.isDark ? '#F2F0EB' : '#111315',
-        circleStrokeWidth: 2.0,
-        circleStrokeColor: widget.isDark ? '#0B0D0F' : '#F4F2ED',
-      ),
-    );
-    if (coords.length >= 2) {
-      await c.addCircle(
-        CircleOptions(
-          geometry: coords.last,
-          circleRadius: 6.0,
-          circleColor: '#E8452C',
-          circleStrokeWidth: 2.0,
-          circleStrokeColor: widget.isDark ? '#0B0D0F' : '#F4F2ED',
-        ),
-      );
-    }
-
-    // Hazard pins in vermilion.
-    for (final h in widget.ride.hazards) {
-      await c.addCircle(
-        CircleOptions(
-          geometry: LatLng(h.lat, h.lon),
-          circleRadius: 5.5,
-          circleColor: '#E8452C',
-          circleStrokeWidth: 1.5,
-          circleStrokeColor: '#F2F0EB',
-        ),
-      );
-    }
-
-    // Fit bounds cleanly.
-    var minLat = coords.first.latitude;
-    var maxLat = coords.first.latitude;
-    var minLon = coords.first.longitude;
-    var maxLon = coords.first.longitude;
-    for (final pt in coords) {
-      minLat = math.min(minLat, pt.latitude);
-      maxLat = math.max(maxLat, pt.latitude);
-      minLon = math.min(minLon, pt.longitude);
-      maxLon = math.max(maxLon, pt.longitude);
-    }
-    if ((maxLat - minLat).abs() < 0.0005 && (maxLon - minLon).abs() < 0.0005) {
-      await c.animateCamera(
-        CameraUpdate.newCameraPosition(
-          CameraPosition(target: coords.first, zoom: 15.0),
-        ),
-      );
-    } else {
-      await c.animateCamera(
-        CameraUpdate.newLatLngBounds(
-          LatLngBounds(
-            southwest: LatLng(minLat, minLon),
-            northeast: LatLng(maxLat, maxLon),
+        // Start & end markers.
+        await c.addCircle(
+          CircleOptions(
+            geometry: coords.first,
+            circleRadius: 6.0,
+            circleColor: widget.isDark ? '#F2F0EB' : '#111315',
+            circleStrokeWidth: 2.0,
+            circleStrokeColor: widget.isDark ? '#0B0D0F' : '#F4F2ED',
           ),
-          left: 42,
-          right: 42,
-          top: 42,
-          bottom: 42,
-        ),
-      );
+        );
+        if (coords.length >= 2) {
+          await c.addCircle(
+            CircleOptions(
+              geometry: coords.last,
+              circleRadius: 6.0,
+              circleColor: '#E8452C',
+              circleStrokeWidth: 2.0,
+              circleStrokeColor: widget.isDark ? '#0B0D0F' : '#F4F2ED',
+            ),
+          );
+        }
+      }
+
+      // Hazard pins in vermilion.
+      for (final h in widget.ride.hazards) {
+        final hPt = LatLng(h.lat, h.lon);
+        if (_points.isEmpty) {
+          coords.add(hPt);
+        }
+        await c.addCircle(
+          CircleOptions(
+            geometry: hPt,
+            circleRadius: 5.5,
+            circleColor: '#E8452C',
+            circleStrokeWidth: 1.5,
+            circleStrokeColor: '#F2F0EB',
+          ),
+        );
+      }
+
+      if (coords.isEmpty) return;
+
+      // Fit bounds cleanly.
+      var minLat = coords.first.latitude;
+      var maxLat = coords.first.latitude;
+      var minLon = coords.first.longitude;
+      var maxLon = coords.first.longitude;
+      for (final pt in coords) {
+        minLat = math.min(minLat, pt.latitude);
+        maxLat = math.max(maxLat, pt.latitude);
+        minLon = math.min(minLon, pt.longitude);
+        maxLon = math.max(maxLon, pt.longitude);
+      }
+      if ((maxLat - minLat).abs() < 0.0005 && (maxLon - minLon).abs() < 0.0005) {
+        await c.animateCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(target: coords.first, zoom: 15.0),
+          ),
+        );
+      } else {
+        await c.animateCamera(
+          CameraUpdate.newLatLngBounds(
+            LatLngBounds(
+              southwest: LatLng(minLat, minLon),
+              northeast: LatLng(maxLat, maxLon),
+            ),
+            left: 42,
+            right: 42,
+            top: 42,
+            bottom: 42,
+          ),
+        );
+      }
+    } catch (err, stack) {
+      AppLogger.instance.error('ride', 'Replay overlay failed: $err', stack);
     }
   }
 
@@ -199,9 +217,11 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     final muted = isDark ? ChicaneColors.mutedDark : ChicaneColors.mutedLight;
     final ride = widget.ride;
 
-    final initialCenter = _points.isNotEmpty
+    final LatLng? initialCenter = _points.isNotEmpty
         ? LatLng(_points.first.lat, _points.first.lon)
-        : const LatLng(18.4455, 73.4282);
+        : (ride.hazards.isNotEmpty
+            ? LatLng(ride.hazards.first.lat, ride.hazards.first.lon)
+            : null);
 
     return Scaffold(
       backgroundColor: bg,
@@ -239,29 +259,41 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
             child: Container(
               height: 250,
               decoration: BoxDecoration(
+                color: surface,
                 border: Border.all(color: border),
                 borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
               ),
               child: _loading
                   ? Center(child: CircularProgressIndicator(color: ink, strokeWidth: 2))
-                  : MapLibreMap(
-                      styleString: isDark ? _darkStyleAsset : _dayStyleAsset,
-                      initialCameraPosition: CameraPosition(target: initialCenter, zoom: 12.5),
-                      androidView: const AndroidMapView(
-                        surface: AndroidMapSurface.textureView,
-                      ),
-                      trackCameraPosition: false,
-                      compassEnabled: false,
-                      attributionEnabled: false,
-                      onMapCreated: (c) {
-                        _controller = c;
-                        _tryDrawOverlay();
-                      },
-                      onStyleLoadedCallback: () {
-                        _styleReady = true;
-                        _tryDrawOverlay();
-                      },
-                    ),
+                  : (initialCenter == null
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'No GPS route recorded on this ride.\nEnsure GPS lock before starting.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: muted, fontSize: 12.5, height: 1.5),
+                            ),
+                          ),
+                        )
+                      : MapLibreMap(
+                          styleString: isDark ? _darkStyleAsset : _dayStyleAsset,
+                          initialCameraPosition: CameraPosition(target: initialCenter, zoom: 14.5),
+                          androidView: const AndroidMapView(
+                            surface: AndroidMapSurface.textureView,
+                          ),
+                          trackCameraPosition: false,
+                          compassEnabled: false,
+                          attributionEnabled: false,
+                          onMapCreated: (c) {
+                            _controller = c;
+                            _tryDrawOverlay();
+                          },
+                          onStyleLoadedCallback: () {
+                            _styleReady = true;
+                            _tryDrawOverlay();
+                          },
+                        )),
             ),
           ),
           const SizedBox(height: 14),

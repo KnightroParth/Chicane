@@ -32,6 +32,7 @@ class RideRecorderService {
   int _startEpochMs = 0;
   bool _calibrated = false;
   final List<RideHazardMark> _hazards = [];
+  Position? _lastPosition;
   double? _lastLat;
   double? _lastLon;
 
@@ -62,6 +63,13 @@ class RideRecorderService {
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       elapsedS.value = (DateTime.now().millisecondsSinceEpoch - _startEpochMs) / 1000.0;
     });
+
+    // Seed with the latest known real GPS fix immediately so short stationary tests
+    // still save a real start point on the replay map.
+    final seed = _lastPosition;
+    if (seed != null) {
+      onGpsPosition(seed);
+    }
 
     AppLogger.instance.info('ride', 'Recording started');
     return true;
@@ -109,6 +117,7 @@ class RideRecorderService {
   }
 
   void onGpsPosition(Position pos) {
+    _lastPosition = pos;
     _lastLat = pos.latitude;
     _lastLon = pos.longitude;
     if (!isRecording.value) return;

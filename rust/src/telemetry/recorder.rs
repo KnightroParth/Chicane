@@ -155,8 +155,11 @@ impl ActiveRide {
             None
         };
 
-        // Ignore very coarse cell-tower fixes (> 35 m) for track distance & corners.
+        // Ignore coarse cell-tower fixes (> 35 m) for distance, climb, and corners
+        // to avoid indoor drift. Still accept the very first real fix when points is empty
+        // so short rides never save without a starting coordinate.
         let fix_usable = !accuracy_m.is_finite() || accuracy_m <= 0.0 || accuracy_m <= 35.0;
+        let accept_anchor = !fix_usable && self.points.is_empty() && lat.is_finite() && lon.is_finite();
 
         if fix_usable {
             self.fusion.update_gps_speed(speed_mps, dt_s, accuracy_mps);
@@ -219,6 +222,15 @@ impl ActiveRide {
                 alt_cm: (alt_m * 100.0).round() as i32,
                 speed_d_kmh: (speed_kmh * 10.0).round() as i32,
                 lean_d_deg: (lean_for_sample * 10.0).round() as i32,
+            });
+        } else if accept_anchor {
+            self.points.push(TrackPoint {
+                t_ms,
+                lat_e6: (lat * 1_000_000.0).round() as i32,
+                lon_e6: (lon * 1_000_000.0).round() as i32,
+                alt_cm: if alt_m.is_finite() { (alt_m * 100.0).round() as i32 } else { 0 },
+                speed_d_kmh: 0,
+                lean_d_deg: 0,
             });
         }
 
@@ -416,7 +428,13 @@ mod tests {
     fn rejects_coarse_gps_fixes() {
         let mut ride = ActiveRide::new(1_000);
         let stats = ride.feed_gps(2_000, 18.5, 73.5, 600.0, 15.0, 80.0);
-        assert_eq!(stats.point_count, 0);
+        // First coarse fix is kept only as a real start anchor with zero speed/distance.
+        assert_eq!(stats.point_count, 1);
         assert_eq!(stats.distance_km, 0.0);
+        assert_eq!(stats.speed_kmh, 0.0);
+        // Subsequent coarse fixes are ignored.
+        let stats2 = ride.feed_gps(3_000, 18.6, 73.6, 650.0, 20.0, 80.0);
+        assert_eq!(stats2.point_count, 1);
+        assert_eq!(stats2.distance_km, 0.0);
     }
 }
