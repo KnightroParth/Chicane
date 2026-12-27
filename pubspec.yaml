@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  geolocator: ^14.2.0
   maplibre_gl: ^0.28.1
   path_provider: ^2.1.6
   rust_lib_chicane:

@@ -36,13 +36,15 @@ This document records locked technical choices, free-service constraints, and de
 
 - **Goal:** Optical Apple-like Liquid Glass where map roads and labels visibly bend and refract around curved glass edges, with crisp specular rim highlights and subtle chromatic dispersion near the bezel.
 - **Hard constraint:** Speed readouts, hazard alerts, and SOS controls always stay **solid and high contrast**.
-- **Implementation:** Custom GLSL fragment shader (`shaders/liquid_glass.frag`) using an SDF rounded-box normal, convex edge refraction, manual bilinear sampling (prevents jagged stair-stepping on Impeller OpenGL ES), lightweight 5-tap softening, Fresnel specular edge lighting, and exact panel physical-pixel coordinates (`localToGlobal * dpr`).
+- **Implementation:** Custom GLSL fragment shader (`shaders/liquid_glass.frag`) running in strictly **local cropped backdrop UV space** (`u_size` from Impeller, zero `localToGlobal` offset math) with an SDF rounded-box normal, restrained convex edge refraction (`6.5 dp` max), fast 5-tap softening (down from 20 texture reads/pixel), and Fresnel specular edge lighting.
 - **Frost removed:** Owner confirmed after real-phone M0 testing that flat frosted panels do not give real optical bending; `GlassPanel` uses the refraction shader directly (with a plain blur only if `ImageFilter.isShaderFilterSupported` is false).
 - **Performance fixes applied from M0 real-phone logs:**
-  1. Switched MapLibre to `AndroidMapView(surface: AndroidMapSurface.textureView)` so Impeller composites the map as a GPU texture alongside `ImageFilter.shader` with zero SurfaceView sync stalls.
+  1. Switched MapLibre to `AndroidMapView(surface: AndroidMapSurface.textureView)` so Impeller composites the map as a GPU texture alongside `ImageFilter.shader`.
   2. Disabled `trackCameraPosition: true` to stop per-frame platform-channel traffic from delaying touch panning.
   3. Replaced `key: ValueKey(isDark)` with `controller.setStyle(...)` so dark/daylight swaps never destroy and rebuild the native map view.
-  4. Consolidated map chrome into 3 `RepaintBoundary`-isolated glass surfaces instead of 6 separate backdrop filters.
+  4. Consolidated map chrome into 3 `RepaintBoundary`-isolated glass surfaces with zero `GlobalKey`/`postFrameCallback`/`setState` overhead and lighter drop shadows.
+  5. Cut shader sampling from 20 texture reads per pixel to 5 texture reads per pixel.
+  6. Added live GPS tracking and live speed readout (`geolocator ^14.2.0`) isolated via `ValueNotifier<int>` so speed updates never rebuild the map or glass panels.
 - **Attribution placement:** Hidden from the main riding map (`attributionEnabled: false`) and stored cleanly inside `Diagnostic Logs -> About & Data Licenses` to keep the map uncluttered while honoring OSM/OpenFreeMap/AWS licenses.
 
 ---

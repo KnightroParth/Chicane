@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../services/app_logger.dart';
@@ -26,15 +29,21 @@ class _MapScreenState extends State<MapScreen> {
   static const String _darkStyleAsset = 'assets/map_styles/chicane_dark.json';
   static const String _dayStyleAsset = 'assets/map_styles/chicane_daylight.json';
 
-  // Tamhini Ghat, Western Ghats (Pune region) showcases hillshading and curvy roads.
-  static const CameraPosition _defaultCamera = CameraPosition(
+  // Fallback view only when location permission is denied or before first GPS fix.
+  static const CameraPosition _fallbackCamera = CameraPosition(
     target: LatLng(18.4455, 73.4282),
     zoom: 11.4,
-    tilt: 32.0,
-    bearing: 280.0,
+    tilt: 24.0,
+    bearing: 0.0,
   );
 
   MapLibreMapController? _mapController;
+  StreamSubscription<Position>? _positionSub;
+  final ValueNotifier<int> _speedKmh = ValueNotifier<int>(0);
+
+  LatLng? _lastLocation;
+  bool _locationGranted = false;
+  bool _centeredOnce = false;
   CoreStatus? _coreStatus;
   String? _coreError;
 
@@ -42,6 +51,14 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     _loadRustStatus();
+    _initLocation();
+  }
+
+  @override
+  void dispose() {
+    _positionSub?.cancel();
+    _speedKmh.dispose();
+    super.dispose();
   }
 
   Future<void> _loadRustStatus() async {
@@ -64,9 +81,86 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  Future<void> _initLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        AppLogger.instance.warn('gps', 'Location services disabled on device');
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        AppLogger.instance.warn('gps', 'Location permission denied: $permission');
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _locationGranted = true;
+      });
+      AppLogger.instance.info('gps', 'Location permission granted');
+
+      // Jump straight to cached fix for instant lock while live GPS warms up.
+      final lastKnown = await Geolocator.getLastKnownPosition();
+      if (lastKnown != null) {
+        _onPositionUpdate(lastKnown);
+      }
+
+      _positionSub?.cancel();
+      _positionSub = Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 0,
+        ),
+      ).listen(
+        _onPositionUpdate,
+        onError: (Object err) {
+          AppLogger.instance.error('gps', 'Position stream error: $err');
+        },
+      );
+    } catch (err, stack) {
+      AppLogger.instance.error('gps', err, stack);
+    }
+  }
+
+  void _onPositionUpdate(Position pos) {
+    final target = LatLng(pos.latitude, pos.longitude);
+    _lastLocation = target;
+
+    // Convert m/s to km/h and clamp GPS idle jitter below 2 km/h to 0.
+    final rawKmh = pos.speed.isFinite && pos.speed > 0 ? pos.speed * 3.6 : 0.0;
+    final kmh = rawKmh < 2.0 ? 0 : rawKmh.round();
+    if (_speedKmh.value != kmh) {
+      _speedKmh.value = kmh;
+    }
+
+    if (!_centeredOnce && _mapController != null) {
+      _centeredOnce = true;
+      _mapController!.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: target, zoom: 15.2, tilt: 28.0),
+        ),
+      );
+      AppLogger.instance.info('gps', 'Initial GPS fix acquired');
+    }
+  }
+
   void _onMapCreated(MapLibreMapController controller) {
     _mapController = controller;
-    AppLogger.instance.info('map', 'MapLibre controller ready (textureView)');
+    AppLogger.instance.info('map', 'MapLibre controller ready');
+    if (_lastLocation != null && !_centeredOnce) {
+      _centeredOnce = true;
+      controller.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: _lastLocation!, zoom: 15.2, tilt: 28.0),
+        ),
+      );
+    }
   }
 
   void _onStyleLoaded() {
@@ -76,10 +170,22 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _recenter() {
+  Future<void> _recenter() async {
     HapticFeedback.selectionClick();
+    if (!_locationGranted) {
+      await _initLocation();
+    }
+    final target = _lastLocation;
+    if (target != null) {
+      _mapController?.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: target, zoom: 15.5, tilt: 28.0),
+        ),
+      );
+      return;
+    }
     _mapController?.animateCamera(
-      CameraUpdate.newCameraPosition(_defaultCamera),
+      CameraUpdate.newCameraPosition(_fallbackCamera),
     );
   }
 
@@ -87,7 +193,6 @@ class _MapScreenState extends State<MapScreen> {
     HapticFeedback.selectionClick();
     final nextDark = !widget.isDark;
     widget.onToggleTheme();
-    // Swap styles in place so the native map view is never torn down or recreated.
     await _mapController?.setStyle(nextDark ? _darkStyleAsset : _dayStyleAsset);
   }
 
@@ -123,18 +228,17 @@ class _MapScreenState extends State<MapScreen> {
       child: Scaffold(
         body: Stack(
           children: [
-            // TextureView keeps MapLibre inside Flutter's GPU texture composition
-            // for instant touch response and true Liquid Glass shader refraction.
             RepaintBoundary(
               child: MapLibreMap(
                 styleString: _darkStyleAsset,
-                initialCameraPosition: _defaultCamera,
+                initialCameraPosition: _fallbackCamera,
                 androidView: const AndroidMapView(
                   surface: AndroidMapSurface.textureView,
                 ),
-                // Disabled per-frame platform channel sync to eliminate touch pan lag.
                 trackCameraPosition: false,
-                myLocationEnabled: false,
+                myLocationEnabled: _locationGranted,
+                myLocationRenderMode: MyLocationRenderMode.compass,
+                myLocationTrackingMode: MyLocationTrackingMode.none,
                 compassEnabled: false,
                 attributionEnabled: false,
                 rotateGesturesEnabled: true,
@@ -149,7 +253,6 @@ class _MapScreenState extends State<MapScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Minimal top bar: two compact Liquid Glass pills (kept low-count for smooth FPS).
                     Row(
                       children: [
                         GlassPanel(
@@ -197,46 +300,51 @@ class _MapScreenState extends State<MapScreen> {
                       ],
                     ),
                     const Spacer(),
-                    // Bottom dock: solid high-contrast speed readout + single grouped Liquid Glass rail.
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Solid high-contrast readout card (never glass, per design rules).
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: solidBg,
-                            borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
-                            border: Border.all(color: solidBorder, width: 1.2),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                '00',
-                                style: ChicaneTheme.monoReadout(
-                                  color: ink,
-                                  size: 28,
-                                  weight: FontWeight.w700,
-                                  letterSpacing: 0.2,
+                        // Isolated live GPS speed card (solid high contrast, never rebuilds map).
+                        RepaintBoundary(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: solidBg,
+                              borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
+                              border: Border.all(color: solidBorder, width: 1.2),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                ValueListenableBuilder<int>(
+                                  valueListenable: _speedKmh,
+                                  builder: (_, kmh, _) {
+                                    return Text(
+                                      kmh.toString().padLeft(2, '0'),
+                                      style: ChicaneTheme.monoReadout(
+                                        color: ink,
+                                        size: 28,
+                                        weight: FontWeight.w700,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    );
+                                  },
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'KM/H',
-                                style: ChicaneTheme.monoReadout(
-                                  color: muted,
-                                  size: 10,
-                                  weight: FontWeight.w600,
+                                const SizedBox(width: 6),
+                                Text(
+                                  'KM/H',
+                                  style: ChicaneTheme.monoReadout(
+                                    color: muted,
+                                    size: 10,
+                                    weight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                        // One shared Liquid Glass capsule housing both glove-sized map buttons.
                         GlassPanel(
                           isDark: isDark,
                           borderRadius: 20,
@@ -260,7 +368,7 @@ class _MapScreenState extends State<MapScreen> {
                               _CapsuleButton(
                                 icon: Icons.my_location_outlined,
                                 iconColor: ink,
-                                tooltip: 'Center on Tamhini Ghat',
+                                tooltip: 'Center on current location',
                                 onTap: _recenter,
                               ),
                             ],

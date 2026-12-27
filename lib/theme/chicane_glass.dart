@@ -28,8 +28,8 @@ class LiquidGlassShader {
   }
 }
 
-/// Apple-style optical Liquid Glass panel driven by an SDF refraction GLSL shader on Impeller.
-/// Uses each panel's exact physical screen rect so background map roads bend around the bevel.
+/// Lightweight Apple-style Liquid Glass panel using purely local shader UVs.
+/// No GlobalKey, no post-frame measuring, and no extra setState rebuilds.
 class GlassPanel extends StatefulWidget {
   const GlassPanel({
     super.key,
@@ -37,7 +37,7 @@ class GlassPanel extends StatefulWidget {
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     this.borderRadius = ChicaneMetrics.panelRadius,
-    this.refraction = 13.0,
+    this.refraction = 6.5,
   });
 
   final bool isDark;
@@ -51,10 +51,7 @@ class GlassPanel extends StatefulWidget {
 }
 
 class _GlassPanelState extends State<GlassPanel> {
-  final GlobalKey _boxKey = GlobalKey();
   ui.FragmentShader? _shader;
-  Rect _panelRectPx = Rect.zero;
-  double _dpr = 1.0;
 
   @override
   void initState() {
@@ -62,20 +59,6 @@ class _GlassPanelState extends State<GlassPanel> {
     if (LiquidGlassShader.isAvailable) {
       _shader = LiquidGlassShader.createInstance();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _dpr = MediaQuery.devicePixelRatioOf(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  @override
-  void didUpdateWidget(covariant GlassPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 
   @override
@@ -84,68 +67,40 @@ class _GlassPanelState extends State<GlassPanel> {
     super.dispose();
   }
 
-  void _measure() {
-    if (!mounted) return;
-    final ctx = _boxKey.currentContext;
-    if (ctx == null) return;
-    final box = ctx.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final origin = box.localToGlobal(Offset.zero);
-    final size = box.size;
-    final next = Rect.fromLTWH(
-      origin.dx * _dpr,
-      origin.dy * _dpr,
-      size.width * _dpr,
-      size.height * _dpr,
-    );
-    if ((next.left - _panelRectPx.left).abs() > 0.5 ||
-        (next.top - _panelRectPx.top).abs() > 0.5 ||
-        (next.width - _panelRectPx.width).abs() > 0.5 ||
-        (next.height - _panelRectPx.height).abs() > 0.5) {
-      setState(() {
-        _panelRectPx = next;
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final radius = BorderRadius.circular(widget.borderRadius);
     final isDark = widget.isDark;
 
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.24)
-        : Colors.white.withValues(alpha: 0.78);
-
-    final shadow = BoxShadow(
-      color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.14),
-      blurRadius: 18,
-      offset: const Offset(0, 6),
-    );
+        ? Colors.white.withValues(alpha: 0.22)
+        : Colors.white.withValues(alpha: 0.72);
 
     final ui.ImageFilter filter;
     final shader = _shader;
     if (shader != null && LiquidGlassShader.isAvailable) {
-      // Indices 0 and 1 (vec2 u_size) are auto-populated by Impeller.
-      shader.setFloat(2, _panelRectPx.left);
-      shader.setFloat(3, _panelRectPx.top);
-      shader.setFloat(4, _panelRectPx.width);
-      shader.setFloat(5, _panelRectPx.height);
-      shader.setFloat(6, widget.borderRadius * _dpr);
-      shader.setFloat(7, _dpr);
-      shader.setFloat(8, isDark ? 1.0 : 0.0);
-      shader.setFloat(9, widget.refraction);
+      // Indices 0 and 1 (vec2 u_size) are auto-populated by Impeller with the exact panel texture size.
+      shader.setFloat(2, widget.borderRadius * dpr);
+      shader.setFloat(3, dpr);
+      shader.setFloat(4, isDark ? 1.0 : 0.0);
+      shader.setFloat(5, widget.refraction);
       filter = ui.ImageFilter.shader(shader);
     } else {
-      filter = ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12);
+      filter = ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10);
     }
 
     return RepaintBoundary(
       child: DecoratedBox(
-        key: _boxKey,
         decoration: BoxDecoration(
           borderRadius: radius,
-          boxShadow: [shadow],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.10),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: ClipRRect(
           borderRadius: radius,

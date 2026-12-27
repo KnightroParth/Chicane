@@ -180,7 +180,7 @@ class _LogsScreenState extends State<LogsScreen> {
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, __) => Divider(color: border, height: 1),
+                        separatorBuilder: (_, _) => Divider(color: border, height: 1),
                         itemBuilder: (context, index) {
                           final item = filtered[index];
                           final levelColor = item.level == LogLevel.error
