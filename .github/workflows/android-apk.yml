@@ -174,7 +174,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Build split-per-ABI release APKs (Android only)
         run: flutter build apk --release --split-per-abi

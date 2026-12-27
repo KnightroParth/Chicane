@@ -1,8 +1,9 @@
-include: package:flutter_lints/flutter_lints.yaml
+include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
     - "rust/**"
+    - "rust_builder/**"
     - "**/cargokit/**"
     - "lib/src/rust/**"
     - "build/**"
