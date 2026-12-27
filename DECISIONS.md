@@ -36,7 +36,7 @@ This document records locked technical choices, free-service constraints, and de
 
 - **Goal:** Optical Apple-like Liquid Glass where map roads and labels visibly bend and refract around curved glass edges, with crisp specular rim highlights and subtle chromatic dispersion near the bezel.
 - **Hard constraint:** Speed readouts, hazard alerts, and SOS controls always stay **solid and high contrast**.
-- **Implementation:** Custom GLSL fragment shader (`shaders/liquid_glass.frag`) running in strictly **local cropped backdrop UV space** (`u_size` from Impeller, zero `localToGlobal` offset math) with an SDF rounded-box normal, restrained convex edge refraction (`6.5 dp` max), fast 5-tap softening (down from 20 texture reads/pixel), and Fresnel specular edge lighting.
+- **Implementation:** Custom GLSL fragment shader (`shaders/liquid_glass.frag`) running on Impeller `ImageFilter.shader` with top-left screen UVs (**no manual `uv.y` flip**, confirmed by real-phone screenshot on Flutter 3.50 where manual GLES flipping mirrored top and bottom of the screen), exact per-panel physical rect (`u_origin`, `u_panel_size`) for convex bezel refraction, fast 5-tap softening, and Fresnel specular edge lighting.
 - **Frost removed:** Owner confirmed after real-phone M0 testing that flat frosted panels do not give real optical bending; `GlassPanel` uses the refraction shader directly (with a plain blur only if `ImageFilter.isShaderFilterSupported` is false).
 - **Performance fixes applied from M0 real-phone logs:**
   1. Switched MapLibre to `AndroidMapView(surface: AndroidMapSurface.textureView)` so Impeller composites the map as a GPU texture alongside `ImageFilter.shader`.

@@ -307,7 +307,7 @@ class _MapScreenState extends State<MapScreen> {
                         // Isolated live GPS speed card (solid high contrast, never rebuilds map).
                         RepaintBoundary(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                             decoration: BoxDecoration(
                               color: solidBg,
                               borderRadius: BorderRadius.circular(ChicaneMetrics.panelRadius),
@@ -315,8 +315,7 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
+                              crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 ValueListenableBuilder<int>(
                                   valueListenable: _speedKmh,
@@ -328,17 +327,20 @@ class _MapScreenState extends State<MapScreen> {
                                         size: 28,
                                         weight: FontWeight.w700,
                                         letterSpacing: 0.2,
-                                      ),
+                                      ).copyWith(height: 1.0),
                                     );
                                   },
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'KM/H',
-                                  style: ChicaneTheme.monoReadout(
-                                    color: muted,
-                                    size: 10,
-                                    weight: FontWeight.w600,
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 3),
+                                  child: Text(
+                                    'KM/H',
+                                    style: ChicaneTheme.monoReadout(
+                                      color: muted,
+                                      size: 10,
+                                      weight: FontWeight.w600,
+                                    ).copyWith(height: 1.0),
                                   ),
                                 ),
                               ],

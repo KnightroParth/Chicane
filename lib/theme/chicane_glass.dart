@@ -28,8 +28,8 @@ class LiquidGlassShader {
   }
 }
 
-/// Lightweight Apple-style Liquid Glass panel using purely local shader UVs.
-/// No GlobalKey, no post-frame measuring, and no extra setState rebuilds.
+/// Lightweight Apple-style Liquid Glass panel using the exact physical screen rect
+/// so convex bezel refraction aligns with each pill's real edges.
 class GlassPanel extends StatefulWidget {
   const GlassPanel({
     super.key,
@@ -37,7 +37,7 @@ class GlassPanel extends StatefulWidget {
     required this.child,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     this.borderRadius = ChicaneMetrics.panelRadius,
-    this.refraction = 6.5,
+    this.refraction = 8.0,
   });
 
   final bool isDark;
@@ -51,13 +51,32 @@ class GlassPanel extends StatefulWidget {
 }
 
 class _GlassPanelState extends State<GlassPanel> {
+  final GlobalKey _boxKey = GlobalKey();
   ui.FragmentShader? _shader;
+  Rect _panelRectPx = Rect.zero;
+  double _dpr = 1.0;
 
   @override
   void initState() {
     super.initState();
     if (LiquidGlassShader.isAvailable) {
       _shader = LiquidGlassShader.createInstance();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _dpr = MediaQuery.devicePixelRatioOf(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didUpdateWidget(covariant GlassPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.borderRadius != widget.borderRadius) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     }
   }
 
@@ -67,9 +86,32 @@ class _GlassPanelState extends State<GlassPanel> {
     super.dispose();
   }
 
+  void _measure() {
+    if (!mounted) return;
+    final ctx = _boxKey.currentContext;
+    if (ctx == null) return;
+    final box = ctx.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final origin = box.localToGlobal(Offset.zero);
+    final size = box.size;
+    final next = Rect.fromLTWH(
+      origin.dx * _dpr,
+      origin.dy * _dpr,
+      size.width * _dpr,
+      size.height * _dpr,
+    );
+    if ((next.left - _panelRectPx.left).abs() > 1.0 ||
+        (next.top - _panelRectPx.top).abs() > 1.0 ||
+        (next.width - _panelRectPx.width).abs() > 1.0 ||
+        (next.height - _panelRectPx.height).abs() > 1.0) {
+      setState(() {
+        _panelRectPx = next;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     final radius = BorderRadius.circular(widget.borderRadius);
     final isDark = widget.isDark;
 
@@ -80,11 +122,15 @@ class _GlassPanelState extends State<GlassPanel> {
     final ui.ImageFilter filter;
     final shader = _shader;
     if (shader != null && LiquidGlassShader.isAvailable) {
-      // Indices 0 and 1 (vec2 u_size) are auto-populated by Impeller with the exact panel texture size.
-      shader.setFloat(2, widget.borderRadius * dpr);
-      shader.setFloat(3, dpr);
-      shader.setFloat(4, isDark ? 1.0 : 0.0);
-      shader.setFloat(5, widget.refraction);
+      // Indices 0 and 1 (vec2 u_size) are auto-populated by Impeller.
+      shader.setFloat(2, _panelRectPx.left);
+      shader.setFloat(3, _panelRectPx.top);
+      shader.setFloat(4, _panelRectPx.width);
+      shader.setFloat(5, _panelRectPx.height);
+      shader.setFloat(6, widget.borderRadius * _dpr);
+      shader.setFloat(7, _dpr);
+      shader.setFloat(8, isDark ? 1.0 : 0.0);
+      shader.setFloat(9, widget.refraction);
       filter = ui.ImageFilter.shader(shader);
     } else {
       filter = ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10);
@@ -92,6 +138,7 @@ class _GlassPanelState extends State<GlassPanel> {
 
     return RepaintBoundary(
       child: DecoratedBox(
+        key: _boxKey,
         decoration: BoxDecoration(
           borderRadius: radius,
           boxShadow: [
