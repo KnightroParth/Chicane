@@ -14,6 +14,7 @@ import '../theme/chicane_theme.dart';
 import 'logs_screen.dart';
 import 'ride_detail_screen.dart';
 import 'rides_screen.dart';
+import 'route_planner_screen.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({
@@ -57,7 +58,6 @@ class _MapScreenState extends State<MapScreen> {
   bool _locationGranted = false;
   bool _centeredOnce = false;
   bool _showHazardStrip = false;
-  CoreStatus? _coreStatus;
   String? _coreError;
 
   @override
@@ -81,10 +81,6 @@ class _MapScreenState extends State<MapScreen> {
         'rust',
         'coreStatus ok: ${status.engine} ${status.version} (${status.arch})',
       );
-      if (!mounted) return;
-      setState(() {
-        _coreStatus = status;
-      });
     } catch (err, stack) {
       AppLogger.instance.error('rust', err, stack);
       if (!mounted) return;
@@ -320,6 +316,23 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  void _openPlanner() {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RoutePlannerScreen(
+          isDark: widget.isDark,
+          initialOrigin: _lastLocation,
+          onStartRide: () {
+            if (!_recorder.isRecording.value) {
+              unawaited(_handleRecordButton());
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   void _openRides() {
     HapticFeedback.selectionClick();
     Navigator.of(context).push(
@@ -346,15 +359,6 @@ class _MapScreenState extends State<MapScreen> {
     final solidBg = isDark ? ChicaneColors.asphalt : ChicaneColors.paper;
     final solidBorder = isDark ? ChicaneColors.hairlineDark : ChicaneColors.hairlineLight;
     final overlayStyle = isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
-
-    final String statusLabel;
-    if (_coreStatus != null && _coreStatus!.ready) {
-      statusLabel = 'CORE ${_coreStatus!.version}';
-    } else if (_coreError != null) {
-      statusLabel = 'CORE ERR';
-    } else {
-      statusLabel = 'CORE ...';
-    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle.copyWith(statusBarColor: Colors.transparent),
@@ -408,19 +412,44 @@ class _MapScreenState extends State<MapScreen> {
                           GlassPanel(
                             isDark: isDark,
                             borderRadius: 18,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 TactilePress(
+                                  onTap: _openPlanner,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.alt_route_outlined, color: ink, size: 16),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'PLAN',
+                                          style: ChicaneTheme.monoReadout(color: ink, size: 10.5),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  width: 0.6,
+                                  height: 16,
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : Colors.black.withValues(alpha: 0.12),
+                                ),
+                                TactilePress(
                                   onTap: _openRides,
                                   child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(Icons.route_outlined, color: ink, size: 16),
-                                        const SizedBox(width: 5),
+                                        const SizedBox(width: 4),
                                         Text(
                                           'RIDES',
                                           style: ChicaneTheme.monoReadout(color: ink, size: 10.5),
@@ -432,7 +461,7 @@ class _MapScreenState extends State<MapScreen> {
                                 Container(
                                   width: 0.6,
                                   height: 16,
-                                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
                                   color: isDark
                                       ? Colors.white.withValues(alpha: 0.16)
                                       : Colors.black.withValues(alpha: 0.12),
@@ -441,19 +470,10 @@ class _MapScreenState extends State<MapScreen> {
                                   onTap: _openLogs,
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          statusLabel,
-                                          style: ChicaneTheme.monoReadout(
-                                            color: _coreError != null ? ChicaneColors.vermilion : muted,
-                                            size: 10.5,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Icon(Icons.article_outlined, color: ink, size: 16),
-                                      ],
+                                    child: Icon(
+                                      Icons.article_outlined,
+                                      color: _coreError != null ? ChicaneColors.vermilion : ink,
+                                      size: 16,
                                     ),
                                   ),
                                 ),

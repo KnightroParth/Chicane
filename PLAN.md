@@ -31,18 +31,14 @@ Rules and decisions: see [AGENTS.md](AGENTS.md) and [DECISIONS.md](DECISIONS.md)
 ### M1: Rust Telemetry Core (Completed & Phone Verified)
 - Passed CI `cargo test` and real-phone `TEST CORE` run: Circle `32.2/32.2 deg`, dropout hold `32.2 deg`, straight bias `0.00 deg`, `.trk` compression `4.0x`.
 
-### M2: Ride Recording and Post-Ride Log (In Progress)
-- Rust `ActiveRide` recorder (Haversine distance, altitude climb hysteresis, corner detector, top 5 corners, `.trk` encode/decode) with unit tests.
-- Native Kotlin 50 Hz IMU `EventChannel` (`dev.chicane.chicane/imu`) with zero extra plugin bloat.
-- Android foreground GPS notification (`FOREGROUND_SERVICE_LOCATION`, wake lock) during active rides.
-- Minimal active-ride HUD (solid high-contrast speed, elapsed, distance, live L/R lean, vermilion `#E8452C` REC button, one-tap hazard strip queued locally for M4).
-- Durable atomic local storage (`rides_index.json` + binary `.trk` files), Ride History list, Ride Detail map replay + elevation/lean chart + top corners + GPX share.
-- Next after M2 CI passes: real ride check and first benchmark pass (APK size, RAM, cold launch, battery/hr).
+### M2: Ride Recording and Post-Ride Log (Completed & Phone Verified)
+- Passed CI `cargo test` (6/6) and real-phone recording/replay test; fixed empty-ride Tamhini fallback by anchoring rides on real GPS.
 
-### M3: Curvy Route Planning
-- `RoutingProvider` abstraction backed by Valhalla (`motorcycle` costing).
-- Fast / Balanced / Curvy selector, highway/toll/unpaved toggles, GPX import and export.
-- Rust curvature scorer ranking alternates with Chicane Flow Score (0 to 100).
+### M3: Curvy Route Planning (In Progress)
+- `RoutingProvider` abstraction backed by Valhalla (`motorcycle` costing, `X-Client-Id: chicane-dev` for dev).
+- Fast / Balanced / Curvy selector, avoid tolls / allow unpaved toggles, tap-to-plan START/DEST map UI, GPX export, and one-tap Start Ride.
+- Rust `polyline6` decoder and curvature ranker computing Chicane Flow Score (0 to 100), curves, and hairpins with unit tests.
+- Persistent release signingConfig wired cleanly in `android/app/build.gradle.kts` + monotonic CI `--build-number` so updates install smoothly once the 4 signing secrets are added.
 
 ### M4: Road Memory
 - On-device Rust impulse/pothole filter with vibration rejection and rate limiting.

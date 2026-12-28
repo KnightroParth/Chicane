@@ -111,56 +111,9 @@ jobs:
           keyAlias=$KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
-            echo "SIGNING_CONFIGURED=true" >> "$GITHUB_ENV"
             echo "::notice::Persistent release keystore configured from GitHub Secrets."
           else
-            echo "SIGNING_CONFIGURED=false" >> "$GITHUB_ENV"
-            echo "::warning::Signing secrets missing. Building debug-signed APK (new builds may not install over differently signed APKs)."
-          fi
-
-      - name: Wire release signingConfig in Gradle if keystore present
-        if: env.SIGNING_CONFIGURED == 'true'
-        run: |
-          GRADLE_KTS="android/app/build.gradle.kts"
-          GRADLE_GROOVY="android/app/build.gradle"
-          if [ -f "$GRADLE_KTS" ] && ! grep -q "key.properties" "$GRADLE_KTS"; then
-            python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          text = p.read_text()
-          header = """import java.util.Properties
-          import java.io.FileInputStream
-
-          val keystoreProperties = Properties()
-          val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-          }
-          """
-          if "import java.util.Properties" not in text:
-              text = header + "\n" + text
-          signing_block = """    signingConfigs {
-                  create("release") {
-                      if (keystorePropertiesFile.exists()) {
-                          keyAlias = keystoreProperties.getProperty("keyAlias")
-                          keyPassword = keystoreProperties.getProperty("keyPassword")
-                          storeFile = file(keystoreProperties.getProperty("storeFile"))
-                          storePassword = keystoreProperties.getProperty("storePassword")
-                      }
-                  }
-              }
-
-              buildTypes {"""
-          text = text.replace("    buildTypes {", signing_block, 1)
-          text = text.replace(
-              'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")',
-              1,
-          )
-          p.write_text(text)
-          PY
-          elif [ -f "$GRADLE_GROOVY" ] && ! grep -q "key.properties" "$GRADLE_GROOVY"; then
-            echo "::warning::Groovy build.gradle detected; wire key.properties signing once android/ is committed."
+            echo "::warning::Signing secrets missing. Building debug-signed APK (each CI run uses a new debug key, so Android updates require uninstalling first until the 4 signing secrets are added)."
           fi
 
       - name: Generate Flutter Rust Bridge bindings
@@ -177,7 +130,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Build split-per-ABI release APKs (Android only)
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --build-number=${{ github.run_number }}
 
       - name: Record APK sizes
         run: ls -lh build/app/outputs/flutter-apk/*.apk
